@@ -84,5 +84,10 @@
         "CHANGELOG.md",
         "LICENSE"
     ],
-    "packageManager": "npm@11.17.0"
+    "packageManager": "npm@11.17.0",
+    "overrides": {
+        "micromark-extension-math": {
+            "katex": "^0.18.2"
+        }
+    }
 }
