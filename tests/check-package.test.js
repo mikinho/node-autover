@@ -23,14 +23,17 @@ test("package validation rejects missing and extra files", () => {
     );
 });
 
-test("package validation requires an executable CLI", () => {
-    assert.throws(
-        () =>
-            validatePackedFiles(
-                validFiles.map((file) =>
-                    file.path === "bin/autover.js" ? { ...file, mode: 0o644 } : file,
-                ),
-            ),
-        /must be executable/u,
+test("package validation requires Unix execute bits only on POSIX", () => {
+    const files = validFiles.map((file) =>
+        file.path === "bin/autover.js" ? { ...file, mode: 0o644 } : file,
     );
+    assert.throws(() => validatePackedFiles(files, "linux"), /must be executable/u);
+    assert.doesNotThrow(() => validatePackedFiles(files, "win32"));
+});
+
+test("package validation rejects an unreadable Windows CLI", () => {
+    const files = validFiles.map((file) =>
+        file.path === "bin/autover.js" ? { ...file, mode: 0 } : file,
+    );
+    assert.throws(() => validatePackedFiles(files, "win32"), /must be readable/u);
 });

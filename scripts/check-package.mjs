@@ -59,9 +59,10 @@ function runNpm(arguments_, cwd, env) {
  * Verify the complete npm-reported artifact file list and CLI mode.
  *
  * @param {Array<{path?: unknown, mode?: unknown}>} files npm pack file records.
+ * @param {string} [platform] Platform packing the artifact.
  * @returns {void}
  */
-export function validatePackedFiles(files) {
+export function validatePackedFiles(files, platform = process.platform) {
     const packedPaths = new Set(
         files.map(({ path: packedPath }) =>
             typeof packedPath === "string" ? packedPath : "(invalid path)",
@@ -78,7 +79,10 @@ export function validatePackedFiles(files) {
     }
 
     const cli = files.find(({ path: packedPath }) => packedPath === "bin/autover.js");
-    if (typeof cli?.mode !== "number" || (cli.mode & 0o111) === 0) {
+    if (typeof cli?.mode !== "number" || (cli.mode & 0o400) === 0) {
+        throw new Error("packed bin/autover.js must be readable");
+    }
+    if (platform !== "win32" && (cli.mode & 0o111) === 0) {
         throw new Error("packed bin/autover.js must be executable");
     }
 }
@@ -128,6 +132,10 @@ async function main() {
             npmEnvironment,
         );
 
+        // Windows launches the installed npm shim instead of using Unix execute bits.
+        if (process.platform === "win32") {
+            await fs.access(path.join(consumerDirectory, "node_modules", ".bin", "autover.cmd"));
+        }
         const versionOutput = runNpm(
             ["exec", "--offline", "--yes=false", "--", "autover", "--version"],
             consumerDirectory,
