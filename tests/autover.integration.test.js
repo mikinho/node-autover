@@ -416,10 +416,13 @@ describe("autover Git integration", () => {
         const lockPath = path.join(repo, "package-lock.json");
         fs.chmodSync(packagePath, 0o640);
         fs.chmodSync(lockPath, 0o640);
+        // Windows only supports the read-only attribute through chmod.
+        const packageMode = fs.statSync(packagePath).mode & 0o777;
+        const lockMode = fs.statSync(lockPath).mode & 0o777;
         const result = run("--no-amend");
         assert.equal(result.status, 0, result.stderr);
-        assert.equal(fs.statSync(packagePath).mode & 0o777, 0o640);
-        assert.equal(fs.statSync(lockPath).mode & 0o777, 0o640);
+        assert.equal(fs.statSync(packagePath).mode & 0o777, packageMode);
+        assert.equal(fs.statSync(lockPath).mode & 0o777, lockMode);
     });
 
     it("preserves JSON indentation and newline style", (t) => {

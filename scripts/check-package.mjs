@@ -21,20 +21,25 @@ const EXPECTED_PACKED_FILES = new Set([
 ]);
 const MAX_BUFFER_BYTES = 10 * 1024 * 1024;
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
-const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
-const npxCommand = process.platform === "win32" ? "npx.cmd" : "npx";
+// Launch npm through Node on Windows so no .cmd shim or shell is required.
+const npmCli =
+    process.env.npm_execpath ||
+    (process.platform === "win32"
+        ? path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js")
+        : undefined);
 
 /**
- * Run a command without shell interpolation.
+ * Run npm without shell interpolation.
  *
- * @param {string} command Executable path or command name.
- * @param {string[]} arguments_ Structured command arguments.
+ * @param {string[]} arguments_ Structured npm arguments.
  * @param {string} cwd Working directory.
- * @param {NodeJS.ProcessEnv} [env] Child environment.
+ * @param {NodeJS.ProcessEnv} env Child environment.
  * @returns {string} Captured standard output.
  */
-function run(command, arguments_, cwd, env = process.env) {
-    const result = spawnSync(command, arguments_, {
+function runNpm(arguments_, cwd, env) {
+    const command = npmCli ? process.execPath : "npm";
+    const args = npmCli ? [npmCli, ...arguments_] : arguments_;
+    const result = spawnSync(command, args, {
         cwd,
         encoding: "utf8",
         env,
@@ -45,7 +50,7 @@ function run(command, arguments_, cwd, env = process.env) {
     }
     if (result.status !== 0) {
         const detail = result.stderr?.trim() || result.stdout?.trim() || "no diagnostic";
-        throw new Error(`${command} exited with status ${result.status ?? 1}: ${detail}`);
+        throw new Error(`npm exited with status ${result.status ?? 1}: ${detail}`);
     }
     return result.stdout ?? "";
 }
@@ -96,8 +101,7 @@ async function main() {
         await fs.mkdir(packDirectory, { recursive: true });
         await fs.mkdir(consumerDirectory, { recursive: true });
 
-        const packOutput = run(
-            npmCommand,
+        const packOutput = runNpm(
             ["pack", "--ignore-scripts", "--json", "--pack-destination", packDirectory],
             repositoryRoot,
             npmEnvironment,
@@ -118,16 +122,14 @@ async function main() {
             "utf8",
         );
         const archivePath = path.join(packDirectory, packed.filename);
-        run(
-            npmCommand,
+        runNpm(
             ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--offline", archivePath],
             consumerDirectory,
             npmEnvironment,
         );
 
-        const versionOutput = run(
-            npxCommand,
-            ["--no-install", "autover", "--version"],
+        const versionOutput = runNpm(
+            ["exec", "--offline", "--yes=false", "--", "autover", "--version"],
             consumerDirectory,
             npmEnvironment,
         ).trim();
@@ -136,9 +138,8 @@ async function main() {
                 `installed CLI reported ${versionOutput || "no version"}; expected autover ${packed.version}`,
             );
         }
-        const helpOutput = run(
-            npxCommand,
-            ["--no-install", "autover", "--help"],
+        const helpOutput = runNpm(
+            ["exec", "--offline", "--yes=false", "--", "autover", "--help"],
             consumerDirectory,
             npmEnvironment,
         );

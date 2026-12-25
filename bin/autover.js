@@ -1413,16 +1413,24 @@ function stageFiles(files) {
  * @return {String|null} Absolute lockfile path, or null.
  */
 function findNpmLockfile(repoRoot, packageJsonPath) {
-    const packageDir = path.dirname(packageJsonPath);
-    let current = packageDir;
-    while (current === repoRoot || current.startsWith(`${repoRoot}${path.sep}`)) {
+    // Git reports forward slashes even when Node uses Windows paths.
+    let current = path.dirname(packageJsonPath);
+    while (true) {
+        const relative = path.relative(repoRoot, current);
+        if (
+            relative === ".." ||
+            relative.startsWith(`..${path.sep}`) ||
+            path.isAbsolute(relative)
+        ) {
+            break;
+        }
         for (const name of ["package-lock.json", "npm-shrinkwrap.json"]) {
             const candidate = path.join(current, name);
             if (fs.existsSync(candidate)) {
                 return candidate;
             }
         }
-        if (current === repoRoot) {
+        if (relative === "") {
             break;
         }
         current = path.dirname(current);
